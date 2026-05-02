@@ -7,8 +7,6 @@
 
 A real-time hand gesture controller that runs entirely in the browser. Uses your webcam to detect hand landmarks via MediaPipe and maps gestures to visual actions like volume/brightness control.
 
-> 🎥 Demo GIF placeholder — record with OBS/Loom and add here
-
 ---
 
 ## ✨ Features
