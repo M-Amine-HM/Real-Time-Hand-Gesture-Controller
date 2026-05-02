@@ -1,4 +1,4 @@
-# 🤌 Real-Time Hand Gesture Controller
+# Real-Time Hand Gesture Controller
 
 ![Tech Stack](https://img.shields.io/badge/React-18-61DAFB?style=flat-square&logo=react)
 ![Vite](https://img.shields.io/badge/Vite-5-646CFF?style=flat-square&logo=vite)
