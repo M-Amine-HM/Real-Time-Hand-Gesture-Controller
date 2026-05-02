@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState, useCallback } from 'react';
+import { Hands } from '@mediapipe/hands';
+import { Camera } from '@mediapipe/camera_utils';
 
 export function useMediaPipe(videoRef, canvasRef, onResults) {
   const [isLoaded, setIsLoaded] = useState(false);
@@ -7,6 +9,7 @@ export function useMediaPipe(videoRef, canvasRef, onResults) {
   const [fps, setFps] = useState(0);
   const handsRef = useRef(null);
   const cameraRef = useRef(null);
+  const isDetectingRef = useRef(false);
   const fpsTimestamps = useRef([]);
 
   const drawLandmarks = useCallback((canvas, results) => {
@@ -92,13 +95,8 @@ export function useMediaPipe(videoRef, canvasRef, onResults) {
   }, []);
 
   const initMediaPipe = useCallback(async () => {
-    if (!window.Hands) {
-      setError('MediaPipe Hands not loaded. Please refresh the page.');
-      return;
-    }
-
     try {
-      const hands = new window.Hands({
+      const hands = new Hands({
         locateFile: (file) => `https://cdn.jsdelivr.net/npm/@mediapipe/hands/${file}`
       });
 
@@ -125,7 +123,10 @@ export function useMediaPipe(videoRef, canvasRef, onResults) {
         onResults(landmarks, handedness);
       });
 
-      await hands.initialize();
+      // Avoid calling hands.initialize() — initializing the underlying
+      // WASM runtime here can trigger Emscripten "Module.arguments" errors
+      // in some dev environments. Set up the instance now and let the
+      // first `send`/Camera start drive any lazy initialization.
       handsRef.current = hands;
       setIsLoaded(true);
     } catch (err) {
@@ -137,39 +138,20 @@ export function useMediaPipe(videoRef, canvasRef, onResults) {
     if (!videoRef.current || !handsRef.current) return;
 
     try {
-      if (window.Camera) {
-        const camera = new window.Camera(videoRef.current, {
-          onFrame: async () => {
-            if (handsRef.current && videoRef.current) {
-              await handsRef.current.send({ image: videoRef.current });
-            }
-          },
-          width: 640,
-          height: 480,
-        });
-        await camera.start();
-        cameraRef.current = camera;
-        setIsDetecting(true);
-        setError(null);
-      } else {
-        // Fallback: manual getUserMedia
-        const stream = await navigator.mediaDevices.getUserMedia({
-          video: { width: 640, height: 480, facingMode: 'user' }
-        });
-        videoRef.current.srcObject = stream;
-        await videoRef.current.play();
-
-        const loop = async () => {
-          if (handsRef.current && videoRef.current && isDetectingRef.current) {
+      const camera = new Camera(videoRef.current, {
+        onFrame: async () => {
+          if (handsRef.current && videoRef.current) {
             await handsRef.current.send({ image: videoRef.current });
-            requestAnimationFrame(loop);
           }
-        };
-        isDetectingRef.current = true;
-        requestAnimationFrame(loop);
-        setIsDetecting(true);
-        setError(null);
-      }
+        },
+        width: 640,
+        height: 480,
+      });
+      await camera.start();
+      cameraRef.current = camera;
+      isDetectingRef.current = true;
+      setIsDetecting(true);
+      setError(null);
     } catch (err) {
       if (err.name === 'NotAllowedError') {
         setError('Camera permission denied. Please allow camera access and try again.');
@@ -180,6 +162,7 @@ export function useMediaPipe(videoRef, canvasRef, onResults) {
   }, [videoRef]);
 
   const stopCamera = useCallback(() => {
+    isDetectingRef.current = false;
     if (cameraRef.current) {
       cameraRef.current.stop();
       cameraRef.current = null;
